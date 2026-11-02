@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS public.auditors (
     vacation_date DATE,
     gender TEXT CHECK (gender IN ('M', 'F', 'Otro')),
     photo_path TEXT,
+    resume_url TEXT,
     employment_status TEXT NOT NULL DEFAULT 'active' CHECK (employment_status IN ('active', 'inactive', 'pending', 'vacation')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
@@ -84,7 +85,7 @@ CREATE TABLE IF NOT EXISTS public.change_requests (
     auditor_id UUID REFERENCES public.auditors(id) ON DELETE SET NULL,
     auditor_name TEXT NOT NULL,
     request_type TEXT NOT NULL CHECK (request_type IN ('create', 'update', 'retire')),
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('draft', 'pending', 'in_review', 'changes_requested', 'approved', 'rejected')),
+    status TEXT NOT NULL DEFAULT 'registered' CHECK (status IN ('registered', 'draft', 'pending', 'in_review', 'changes_requested', 'approved', 'rejected')),
     proposed_data JSONB NOT NULL DEFAULT '{}'::jsonb,
     reason TEXT NOT NULL,
     submitted_by UUID NOT NULL REFERENCES public.profiles(id),
@@ -179,4 +180,39 @@ CREATE POLICY "requests_select_policy" ON public.change_requests
             WHERE uca.user_id = auth.uid() AND uca.company_id = change_requests.company_id
         )
     );
+
+-- 5. Solicitudes: Inserción para usuarios autorizados en la empresa
+CREATE POLICY "requests_insert_policy" ON public.change_requests
+    FOR INSERT TO authenticated WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role IN ('super_admin', 'management')
+        )
+        OR
+        EXISTS (
+            SELECT 1 FROM public.user_company_access uca
+            WHERE uca.user_id = auth.uid() AND uca.company_id = change_requests.company_id
+        )
+    );
+
+-- =============================================================================
+-- CONFIGURACIÓN DE STORAGE (FOTOS Y HOJAS DE VIDA)
+-- =============================================================================
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('auditor-photos', 'auditor-photos', true),
+       ('auditor-cvs', 'auditor-cvs', false)
+ON CONFLICT (id) DO NOTHING;
+
+-- Políticas de Storage
+CREATE POLICY "Public photos access" ON storage.objects
+    FOR SELECT TO public USING (bucket_id = 'auditor-photos');
+
+CREATE POLICY "Authenticated users upload photos" ON storage.objects
+    FOR INSERT TO authenticated WITH CHECK (bucket_id = 'auditor-photos');
+
+CREATE POLICY "Authenticated users access cvs" ON storage.objects
+    FOR SELECT TO authenticated USING (bucket_id = 'auditor-cvs');
+
+CREATE POLICY "Authenticated users upload cvs" ON storage.objects
+    FOR INSERT TO authenticated WITH CHECK (bucket_id = 'auditor-cvs');
 
