@@ -10,7 +10,7 @@ import {
   PlusCircle
 } from 'lucide-react';
 import { initialAuditors, initialCompanies, initialRequests } from '@/data/mock-auditors';
-import { Auditor, ChangeRequest, UserRole, MetricSummary } from '@/types/auditor';
+import { Auditor, Company, ChangeRequest, UserRole, MetricSummary } from '@/types/auditor';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { MetricCards } from '@/components/dashboard/MetricCards';
@@ -25,6 +25,7 @@ import { SecurityView } from '@/components/security/SecurityView';
 import { generateAuditorCV } from '@/lib/pdf-generator';
 import { exportAuditorsToExcel } from '@/lib/excel-export';
 import { useAuth } from '@/context/AuthContext';
+import { fetchCompaniesFromDb, fetchAuditorsFromDb, fetchNoveltiesFromDb, saveNoveltyToDb } from '@/services/auditorService';
 
 export default function DashboardPage() {
   const { user, isLoading } = useAuth();
@@ -49,13 +50,32 @@ export default function DashboardPage() {
   // Datos reactivos
   const [auditors, setAuditors] = useState<Auditor[]>(initialAuditors);
   const [novelties, setNovelties] = useState<ChangeRequest[]>(initialRequests);
-  const [companies] = useState(initialCompanies);
+  const [companies, setCompanies] = useState<Company[]>(initialCompanies);
 
   // Modales
   const [selectedAuditor, setSelectedAuditor] = useState<Auditor | null>(null);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState<boolean>(false);
   const [auditorForRequest, setAuditorForRequest] = useState<Auditor | null>(null);
   const [selectedKpi, setSelectedKpi] = useState<KpiType>(null);
+
+  // Cargar datos en vivo desde Supabase al iniciar
+  useEffect(() => {
+    async function loadFromDb() {
+      try {
+        const [dbCompanies, dbAuditors, dbNovelties] = await Promise.all([
+          fetchCompaniesFromDb(),
+          fetchAuditorsFromDb(),
+          fetchNoveltiesFromDb(),
+        ]);
+        if (dbCompanies && dbCompanies.length > 0) setCompanies(dbCompanies);
+        if (dbAuditors && dbAuditors.length > 0) setAuditors(dbAuditors);
+        if (dbNovelties && dbNovelties.length > 0) setNovelties(dbNovelties);
+      } catch (err) {
+        console.error('Error al sincronizar con Supabase:', err);
+      }
+    }
+    loadFromDb();
+  }, []);
 
   // Sincronizar rol y empresa con el usuario autenticado
   useEffect(() => {
@@ -74,6 +94,9 @@ export default function DashboardPage() {
   // Registro de Novedades (Directores de Zona registran; NO requiere aprobación)
   const handleCreateNovelty = (newNovelty: ChangeRequest) => {
     setNovelties((prev) => [newNovelty, ...prev]);
+
+    // Persistir en Supabase en segundo plano
+    saveNoveltyToDb(newNovelty);
 
     // Aplicar novedad de inmediato a la base operativa
     if (newNovelty.type === 'create') {
