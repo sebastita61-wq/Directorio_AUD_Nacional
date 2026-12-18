@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Company, UserRole } from '@/types/auditor';
 import { useAuth } from '@/context/AuthContext';
+import { CuyIcon } from '@/components/companies/CuyIcon';
 
 interface HeaderProps {
   companies: Company[];
@@ -29,6 +30,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { user, logout } = useAuth();
   const isSuperAdmin = currentRole === 'super_admin';
+  const selectedCompany = companies.find((company) => company.id === selectedCompanyId);
 
   return (
     <header className="h-16 border-b border-[#1a2336] bg-[#0c1222]/80 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30">
@@ -38,6 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="relative min-w-[260px]">
           <div className="flex items-center gap-2 bg-[#121929] border border-[#1e293b] rounded-lg px-3 py-1.5 focus-within:border-blue-500 transition">
             <Building2 className="w-4 h-4 text-sky-400 shrink-0" />
+            {selectedCompany?.acronym === 'SSN' && <CuyIcon className="h-5 w-5 shrink-0" />}
             
             {isSuperAdmin ? (
               /* Super Admin: puede alternar entre las 20 zonas */
@@ -59,7 +62,7 @@ export const Header: React.FC<HeaderProps> = ({
               /* Director de Zona: nombre limpio sin etiqueta ni candado */
               <div className="flex items-center w-full text-xs font-semibold text-white py-0.5 truncate">
                 <span className="truncate">
-                  {companies.find((c) => c.id === selectedCompanyId)?.name || 'Superservicios de Nariño (Empresa 1)'}
+                  {selectedCompany?.name || 'Superservicios de Nariño'}
                 </span>
               </div>
             )}
@@ -93,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="flex items-center gap-3">
         {/* Indicador de estado: Conectado */}
         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="w-2 h-2 rounded-full bg-emerald-400" />
           <span>Conectado</span>
         </div>
 
@@ -101,7 +104,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#121929] border border-[#1e293b] text-xs">
           <UserCheck className="w-3.5 h-3.5 text-sky-400" />
           <span className="font-semibold text-white">{user?.fullName || 'Usuario'}</span>
-          <span className="text-[10px] text-slate-400">({isSuperAdmin ? 'Super Admin' : 'Director'})</span>
+          <span className="text-[10px] text-slate-400">({user?.roleTitle || (isSuperAdmin ? 'Super Administrador' : 'Usuario')})</span>
         </div>
 
         {/* Botón Cerrar Sesión */}

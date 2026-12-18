@@ -22,6 +22,7 @@ interface RequestDrawerProps {
   requests: ChangeRequest[];
   currentRole: UserRole;
   currentCompanyName?: string;
+  canViewSalary: boolean;
 }
 
 // Subcomponente: Carril Horizontal por Empresa
@@ -214,9 +215,10 @@ const CompanyLane: React.FC<CompanyLaneProps> = ({
 interface NoveltyModalProps {
   novelty: ChangeRequest | null;
   onClose: () => void;
+  canViewSalary: boolean;
 }
 
-const NoveltyDetailModal: React.FC<NoveltyModalProps> = ({ novelty, onClose }) => {
+const NoveltyDetailModal: React.FC<NoveltyModalProps> = ({ novelty, onClose, canViewSalary }) => {
   if (!novelty) return null;
 
   const typeConfig = {
@@ -329,7 +331,9 @@ const NoveltyDetailModal: React.FC<NoveltyModalProps> = ({ novelty, onClose }) =
                 Datos Modificados / Nuevos Parámetros
               </span>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                {Object.entries(novelty.proposedData).map(([key, val]) => {
+                {Object.entries(novelty.proposedData).filter(([key]) =>
+                  canViewSalary || !['salaryScale', 'baseSalary', 'transportationAllowance', 'housingAllowance', 'bonus', 'totalSalary'].includes(key)
+                ).map(([key, val]) => {
                   if (!val) return null;
                   return (
                     <div key={key} className="bg-[#0b101c] p-2 rounded-lg border border-[#182338]">
@@ -370,6 +374,7 @@ export const RequestDrawer: React.FC<RequestDrawerProps> = ({
   requests,
   currentRole,
   currentCompanyName,
+  canViewSalary,
 }) => {
   const isSuperAdmin = currentRole === 'super_admin';
 
@@ -555,6 +560,7 @@ export const RequestDrawer: React.FC<RequestDrawerProps> = ({
       <NoveltyDetailModal
         novelty={selectedNovelty}
         onClose={() => setSelectedNovelty(null)}
+        canViewSalary={canViewSalary}
       />
     </div>
   );

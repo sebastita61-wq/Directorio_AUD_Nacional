@@ -3,8 +3,8 @@ import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 
 export const metadata: Metadata = {
-  title: 'AuditNet • Plataforma de Gestión de Auditores',
-  description: 'Directorio centralizado de auditores, fichas técnicas y control de novedades.',
+  title: 'Auden • Talento y Auditoría',
+  description: 'Directorio centralizado de talento y equipos de auditoría.',
 };
 
 export default function RootLayout({
@@ -13,8 +13,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className="h-full bg-[#090d16]">
-      <body className="min-h-full flex flex-col bg-[#090d16] text-slate-100 antialiased">
+    <html lang="es" className="h-full">
+      <body className="min-h-full flex flex-col bg-transparent text-slate-900 antialiased">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

@@ -26,6 +26,7 @@ interface AuditorModalProps {
   onDownloadCV: (auditor: Auditor) => void;
   onRequestChange: (auditor: Auditor) => void;
   currentRole: UserRole;
+  canViewSalary: boolean;
 }
 
 export const AuditorModal: React.FC<AuditorModalProps> = ({
@@ -34,6 +35,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
   onDownloadCV,
   onRequestChange,
   currentRole,
+  canViewSalary,
 }) => {
   const [activeTab, setActiveTab] = useState<'laboral' | 'academico' | 'contacto' | 'salario'>('laboral');
 
@@ -58,7 +60,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
                 className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
               />
               <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/90 text-white backdrop-blur-md shadow-md flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 Activo
               </div>
               <div className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#0b1220]/90 text-sky-300 border border-sky-500/30 backdrop-blur-md">
@@ -106,6 +108,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
               </div>
 
               {/* Salario y Escala destacados en columna izquierda */}
+              {canViewSalary && <>
               <div className="flex items-center justify-between pt-2 border-t border-[#182338]">
                 <span className="flex items-center gap-1.5 text-slate-300 font-semibold">
                   <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
@@ -125,6 +128,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
                   {auditor.salaryScale ? `Escala ${auditor.salaryScale}` : 'Sin escala'}
                 </span>
               </div>
+              </>}
             </div>
           </div>
 
@@ -149,7 +153,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
                 { id: 'laboral', label: 'Datos Laborales' },
                 { id: 'academico', label: 'Formación Académica' },
                 { id: 'contacto', label: 'Contacto & Fechas' },
-                { id: 'salario', label: 'Compensación & Salario' },
+                ...(canViewSalary ? [{ id: 'salario', label: 'Compensación & Salario' }] : []),
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -230,7 +234,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
                 </div>
 
                 {/* Resumen Salarial Inmediato en Vista Laboral */}
-                <div className="bg-gradient-to-r from-emerald-950/40 via-[#111929] to-[#111929] border border-emerald-500/30 rounded-xl p-4">
+                {canViewSalary && <div className="bg-gradient-to-r from-emerald-950/40 via-[#111929] to-[#111929] border border-emerald-500/30 rounded-xl p-4">
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <DollarSign className="w-4 h-4 text-emerald-400" />
@@ -261,7 +265,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
                       <p className="text-xs font-black text-emerald-400 mt-0.5">{formatCurrency(auditor.totalSalary)}</p>
                     </div>
                   </div>
-                </div>
+                </div>}
               </div>
             )}
 
@@ -373,7 +377,7 @@ export const AuditorModal: React.FC<AuditorModalProps> = ({
             )}
 
             {/* PESTAÑA 4: COMPENSACIÓN Y SALARIO (ACCESO COMPLETO) */}
-            {activeTab === 'salario' && (
+            {activeTab === 'salario' && canViewSalary && (
               <div className="space-y-4">
                 <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3 flex items-center justify-between text-xs text-emerald-400 font-medium">
                   <span className="flex items-center gap-1.5">

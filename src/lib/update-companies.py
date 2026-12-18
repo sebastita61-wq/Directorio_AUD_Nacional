@@ -3,11 +3,11 @@ import openpyxl, json
 wb = openpyxl.load_workbook(r'C:\Users\Sebastián\Documents\Proyecto_Directorio_AUD\01_Requerimientos\Ejemplo datos.xlsx', data_only=True)
 ws = wb.active
 
-# 1. Crear las 20 empresas (Empresa 1 - Superservicios de Nariño, y de Empresa 2 a 20 genéricas)
+# 1. Crear las 20 empresas (Superservicios de Nariño y de Empresa 2 a 20 genéricas)
 companies = [
     {
         'id': 'comp-01',
-        'name': 'Superservicios de Nariño (Empresa 1)',
+        'name': 'Superservicios de Nariño',
         'acronym': 'SSN',
         'zone': 'Zona 1',
         'department': 'Nariño',
@@ -27,7 +27,7 @@ for i in range(2, 21):
         'auditorsCount': 0
     })
 
-# 2. Auditores del Excel (Empresa 1)
+# 2. Auditores del Excel (SSN)
 auditors = []
 for r in range(2, ws.max_row + 1):
     idx = r - 1
@@ -66,7 +66,7 @@ for r in range(2, ws.max_row + 1):
     auditors.append({
         'id': f'aud-{idx:03d}',
         'companyId': 'comp-01',
-        'companyName': 'Superservicios de Nariño (Empresa 1)',
+        'companyName': 'Superservicios de Nariño',
         'companyAcronym': 'SSN',
         'documentNumber': cc,
         'fullName': nombre,
@@ -98,7 +98,7 @@ requests = [
     {
         'id': 'req-001',
         'companyId': 'comp-01',
-        'companyName': 'Superservicios de Nariño (Empresa 1)',
+        'companyName': 'Superservicios de Nariño',
         'auditorName': 'Laura Marcela Benavides Vallejo',
         'type': 'create',
         'status': 'pending',
@@ -121,7 +121,7 @@ requests = [
     {
         'id': 'req-002',
         'companyId': 'comp-01',
-        'companyName': 'Superservicios de Nariño (Empresa 1)',
+        'companyName': 'Superservicios de Nariño',
         'auditorId': 'aud-009',
         'auditorName': 'Adriana Katherine Narvaez Castro',
         'type': 'update',

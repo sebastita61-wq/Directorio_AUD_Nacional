@@ -1,36 +1,27 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Auden
 
-## Getting Started
+Directorio web de auditores conectado a PostgreSQL local. La aplicación accede a la base desde el servidor Next.js; las credenciales de PostgreSQL nunca se exponen al navegador.
 
-First, run the development server:
+## Requisitos
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Node.js compatible con Next.js 16.
+- PostgreSQL local instalado y en ejecución.
+- Una base de datos y un usuario PostgreSQL con permiso para crear tablas.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Puesta en marcha
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Crea una base `auden` y un usuario PostgreSQL, y configura `DATABASE_URL` en `.env.local` (plantilla en `.env.example`).
+2. Ejecuta `npm run db:init` para crear las tablas e importar las empresas y auditores de ejemplo.
+3. Define temporalmente `AUDEN_JULIO_PASSWORD`, `AUDEN_JORGE_PASSWORD` y `AUDEN_JOSE_PASSWORD` en el entorno de la terminal con las contraseñas que se asignarán a las tres cuentas indicadas.
+4. Ejecuta `npm run users:provision`. Las contraseñas se guardan únicamente como hashes bcrypt.
+5. Ejecuta `npm run dev` y abre la URL local de Next.js.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Las cuentas creadas son Julio Salinas y Jorge Moreno (`super_admin`) y José Pantoja (`company_director`), asignado a la empresa con acrónimo SSN. `npm run users:provision` se puede repetir para cambiar sus contraseñas.
 
-## Learn More
+## Roles
 
-To learn more about Next.js, take a look at the following resources:
+- `super_admin`: acceso a todas las empresas y datos salariales.
+- `company_director`: acceso a la empresa asignada, incluidos datos salariales; puede registrar novedades.
+- `viewer`: acceso de consulta a la empresa asignada.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Las sesiones se guardan en PostgreSQL, con token aleatorio almacenado como hash y cookie `HttpOnly`. La inactividad cierra la sesión después de 15 minutos. La recuperación por correo no está conectada a un servicio de correo; el administrador puede restablecer una clave con `npm run users:provision`.

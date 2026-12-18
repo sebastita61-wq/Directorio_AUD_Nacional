@@ -17,6 +17,7 @@ import {
   MoveHorizontal,
   ChevronRight,
   ChevronLeft,
+  ArrowLeft,
   DollarSign,
   Briefcase,
   GraduationCap,
@@ -33,12 +34,15 @@ import { Auditor, Company, NoveltyType, EducationLevel } from '@/types/auditor';
 interface RequestModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (noveltyData: any) => void;
+  onSubmit: (noveltyData: any) => Promise<boolean> | boolean;
   companies: Company[];
   auditors?: Auditor[];
   selectedAuditor?: Auditor | null;
   currentCompanyId?: string;
   directorName?: string;
+  directorId?: string;
+  canViewSalary?: boolean;
+  onBackToAuditor?: () => void;
 }
 
 const MONTH_NAMES = [
@@ -55,6 +59,9 @@ export const RequestModal: React.FC<RequestModalProps> = ({
   selectedAuditor,
   currentCompanyId,
   directorName = 'Director de Zona',
+  directorId,
+  canViewSalary = false,
+  onBackToAuditor,
 }) => {
   const [noveltyType, setNoveltyType] = useState<NoveltyType>(
     selectedAuditor ? 'update' : 'create'
@@ -62,7 +69,11 @@ export const RequestModal: React.FC<RequestModalProps> = ({
 
   // Paso activo para el wizard de "Nuevo Ingreso" (1 a 5)
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const visibleSteps = canViewSalary ? [1, 2, 3, 4, 5] : [1, 2, 4, 5];
   const [stepError, setStepError] = useState<string | null>(null);
+  const [modificationSection, setModificationSection] = useState(0);
+  const [salaryChanges, setSalaryChanges] = useState<Partial<Pick<Auditor, 'salaryScale' | 'baseSalary' | 'transportationAllowance' | 'housingAllowance' | 'bonus'>>>({});
+  const modificationSections = ['Cargo y formación', 'Datos de contacto', 'Salario y beneficios', 'Justificación'];
 
   // Empresa establecida por contexto
   const effectiveCompanyId = currentCompanyId || selectedAuditor?.companyId || 'comp-01';
@@ -138,17 +149,32 @@ export const RequestModal: React.FC<RequestModalProps> = ({
       setJobTitle(selectedAuditor.jobTitle);
       setProfession(selectedAuditor.profession);
       setEducationLevel(selectedAuditor.educationLevel);
+      setAdditionalEducation(selectedAuditor.additionalEducation || '');
       setDocumentNumber(selectedAuditor.documentNumber);
       setCorporateEmail(selectedAuditor.corporateEmail);
       setPersonalEmail(selectedAuditor.personalEmail || '');
       setCorporatePhone(selectedAuditor.corporatePhone || '');
       setPersonalPhone(selectedAuditor.personalPhone || '');
       setBaseSalary(selectedAuditor.baseSalary);
+      setSalaryScale(selectedAuditor.salaryScale || '');
+      setTransportationAllowance(selectedAuditor.transportationAllowance);
+      setHousingAllowance(selectedAuditor.housingAllowance);
       setBonus(selectedAuditor.bonus);
       setPhotoUrl(selectedAuditor.photoUrl);
+      setSalaryChanges({});
+      setModificationSection(0);
       setNoveltyType('update');
     }
   }, [selectedAuditor]);
+
+  useEffect(() => {
+    if (isOpen && !selectedAuditor) {
+      setNoveltyType('create');
+      setCurrentStep(1);
+      setModificationSection(0);
+      setSalaryChanges({});
+    }
+  }, [isOpen, selectedAuditor]);
 
   // Si cambia el auditor seleccionado en el dropdown de modificación / retiro
   const handleAuditorChange = (audId: string) => {
@@ -159,12 +185,26 @@ export const RequestModal: React.FC<RequestModalProps> = ({
       setJobTitle(aud.jobTitle);
       setProfession(aud.profession);
       setEducationLevel(aud.educationLevel);
+      setAdditionalEducation(aud.additionalEducation || '');
       setDocumentNumber(aud.documentNumber);
       setCorporateEmail(aud.corporateEmail);
+      setPersonalEmail(aud.personalEmail || '');
+      setCorporatePhone(aud.corporatePhone || '');
+      setPersonalPhone(aud.personalPhone || '');
       setBaseSalary(aud.baseSalary);
+      setSalaryScale(aud.salaryScale || '');
+      setTransportationAllowance(aud.transportationAllowance);
+      setHousingAllowance(aud.housingAllowance);
       setBonus(aud.bonus);
       setPhotoUrl(aud.photoUrl);
+      setSalaryChanges({});
+      setModificationSection(0);
     }
+  };
+
+  const changeModificationSection = (direction: -1 | 1) => {
+    setStepError(null);
+    setModificationSection((current) => Math.max(0, Math.min(modificationSections.length - 1, current + direction)));
   };
 
   // Cálculo en vivo del salario total
@@ -316,13 +356,15 @@ export const RequestModal: React.FC<RequestModalProps> = ({
 
   const handleNextStep = () => {
     if (validateStep(currentStep)) {
-      setCurrentStep((prev) => Math.min(prev + 1, 5));
+      const currentIndex = visibleSteps.indexOf(currentStep);
+      setCurrentStep(visibleSteps[Math.min(currentIndex + 1, visibleSteps.length - 1)]);
     }
   };
 
   const handlePrevStep = () => {
     setStepError(null);
-    setCurrentStep((prev) => Math.max(prev - 1, 1));
+    const currentIndex = visibleSteps.indexOf(currentStep);
+    setCurrentStep(visibleSteps[Math.max(currentIndex - 1, 0)]);
   };
 
   // Envío final
@@ -334,25 +376,66 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     } else {
       if (!reason.trim()) {
         setStepError('Por favor escribe el motivo o justificación de la novedad.');
+        if (noveltyType === 'update') setModificationSection(3);
+        return;
+      }
+    }
+    const targetAuditor = companyAuditors.find((a) => a.id === selectedAuditorId) || selectedAuditor;
+    let updateData: Partial<Auditor> = {};
+
+    if (noveltyType === 'update') {
+      if (!targetAuditor) {
+        setStepError('Selecciona el colaborador que deseas modificar.');
+        return;
+      }
+      if (!corporateEmail.trim()) {
+        setStepError('El correo corporativo es obligatorio.');
+        setModificationSection(1);
+        return;
+      }
+      const addIfChanged = <K extends keyof Auditor>(key: K, value: Auditor[K], previous: Auditor[K]) => {
+        const currentValue = typeof value === 'string' ? value.trim() : value;
+        const previousValue = typeof previous === 'string' ? previous.trim() : previous;
+        if (currentValue !== previousValue) updateData[key] = currentValue as Auditor[K];
+      };
+      const nullableText = (value: string) => value.trim() || null;
+      addIfChanged('jobTitle', jobTitle, targetAuditor.jobTitle);
+      addIfChanged('profession', profession, targetAuditor.profession);
+      addIfChanged('educationLevel', educationLevel, targetAuditor.educationLevel);
+      addIfChanged('additionalEducation', nullableText(additionalEducation), targetAuditor.additionalEducation);
+      addIfChanged('corporateEmail', corporateEmail.trim(), targetAuditor.corporateEmail);
+      addIfChanged('personalEmail', nullableText(personalEmail), targetAuditor.personalEmail);
+      addIfChanged('corporatePhone', nullableText(corporatePhone), targetAuditor.corporatePhone);
+      addIfChanged('personalPhone', nullableText(personalPhone), targetAuditor.personalPhone);
+
+      if (canViewSalary) {
+        addIfChanged('salaryScale', nullableText(salaryScale), targetAuditor.salaryScale);
+        addIfChanged('baseSalary', baseSalary, targetAuditor.baseSalary);
+        addIfChanged('transportationAllowance', transportationAllowance, targetAuditor.transportationAllowance);
+        addIfChanged('housingAllowance', housingAllowance, targetAuditor.housingAllowance);
+        addIfChanged('bonus', bonus, targetAuditor.bonus);
+      } else {
+        for (const [key, value] of Object.entries(salaryChanges)) {
+          if (value !== undefined) (updateData as Record<string, unknown>)[key] = value;
+        }
+      }
+      if (Object.keys(updateData).length === 0) {
+        setStepError('No detecté cambios. Modifica al menos un campo antes de registrar la novedad.');
         return;
       }
     }
 
     setIsSubmitting(true);
 
-    // Obtener foto procesada
-    let finalPhoto = photoUrl;
-    try {
-      finalPhoto = await renderCroppedImage();
-    } catch {
-      finalPhoto = photoUrl;
+    // La foto solo requiere procesamiento durante un ingreso nuevo.
+    let finalPhoto = noveltyType === 'create' ? photoUrl : (targetAuditor?.photoUrl || photoUrl);
+    if (noveltyType === 'create') {
+      try { finalPhoto = await renderCroppedImage(); } catch { finalPhoto = photoUrl; }
     }
 
     const birthMonthIndex = birthDate ? parseInt(birthDate.split('-')[1], 10) - 1 : 4;
     const birthdayDay = birthDate ? parseInt(birthDate.split('-')[2], 10) : 15;
     const birthdayMonth = MONTH_NAMES[birthMonthIndex] || 'Mayo';
-
-    const targetAuditor = companyAuditors.find((a) => a.id === selectedAuditorId) || selectedAuditor;
 
     const noveltyPayload = {
       id: `nov-${Date.now().toString().slice(-4)}`,
@@ -366,9 +449,10 @@ export const RequestModal: React.FC<RequestModalProps> = ({
       status: 'registered' as const,
       reason,
       submittedBy: directorName,
+      submittedById: directorId,
       submittedRole: 'Director de Zona',
       submittedAt: new Date().toISOString(),
-      proposedData: {
+      proposedData: noveltyType === 'update' ? updateData : noveltyType === 'retire' ? { retireDate } : {
         documentNumber: noveltyType === 'create' ? documentNumber : targetAuditor?.documentNumber,
         fullName: noveltyType === 'create' ? fullName : targetAuditor?.fullName,
         jobTitle,
@@ -384,21 +468,29 @@ export const RequestModal: React.FC<RequestModalProps> = ({
         birthdayMonth,
         hireDate,
         vacationDate: vacationDate || null,
-        salaryScale,
-        baseSalary,
-        transportationAllowance,
-        housingAllowance,
-        bonus,
-        totalSalary,
+        ...(canViewSalary ? {
+          salaryScale,
+          baseSalary,
+          transportationAllowance,
+          housingAllowance,
+          bonus,
+          totalSalary,
+        } : {}),
         photoUrl: finalPhoto,
         gender,
-        retireDate: noveltyType === 'retire' ? retireDate : undefined,
       },
     };
 
-    onSubmit(noveltyPayload);
-    setIsSubmitting(false);
-    setIsSuccess(true);
+    try {
+      const saved = await onSubmit(noveltyPayload);
+      if (!saved) throw new Error('No se pudo guardar la novedad. Revisa la conexión y vuelve a intentarlo.');
+      setIsSubmitting(false);
+      setIsSuccess(true);
+    } catch (error) {
+      setIsSubmitting(false);
+      setStepError(error instanceof Error ? error.message : 'No fue posible guardar la novedad.');
+      return;
+    }
 
     setTimeout(() => {
       setIsSuccess(false);
@@ -413,20 +505,20 @@ export const RequestModal: React.FC<RequestModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/30 backdrop-blur-sm animate-in fade-in duration-200">
       <div
-        className="bg-[#0b101c] border border-[#1b263b] rounded-3xl w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+        className="bg-white border border-slate-200 rounded-3xl w-full max-w-3xl overflow-hidden shadow-2xl shadow-blue-950/10 flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* HEADER CORPORATIVO */}
-        <div className="px-6 py-4 border-b border-[#162136] bg-gradient-to-r from-[#11192e] via-[#0f172a] to-[#0b101c] flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-white via-slate-50 to-blue-50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-sky-400">
               <FileEdit className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-black text-white tracking-tight">
+                <h3 className="text-base font-black text-blue-950 tracking-tight">
                   Registrar Nueva Novedad
                 </h3>
                 {/* CONTEXTO ESTABLECIDO DE EMPRESA (BADGE ELEGANTE) */}
@@ -441,17 +533,24 @@ export const RequestModal: React.FC<RequestModalProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-[#152033] transition cursor-pointer"
-            title="Cerrar ventana"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {selectedAuditor && onBackToAuditor && (
+              <button type="button" onClick={onBackToAuditor} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-50 transition">
+                <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Volver a ficha</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 rounded-xl text-slate-500 hover:text-blue-900 hover:bg-blue-50 transition cursor-pointer"
+              title="Cerrar ventana"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* CONTENIDO SCROLLABLE */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 custom-scrollbar bg-slate-50">
           {/* ÉXITO */}
           {isSuccess ? (
             <div className="py-12 text-center space-y-4">
@@ -487,8 +586,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                       setStepError(null);
                     }}
                     className={`flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border text-xs font-bold transition cursor-pointer ${noveltyType === 'create'
-                        ? 'bg-blue-600/20 border-blue-500 text-sky-300 shadow-md shadow-blue-500/10'
-                        : 'bg-[#101726] border-[#1a253a] text-slate-400 hover:text-white hover:bg-[#141f33]'
+                        ? 'bg-blue-50 border-blue-200 text-blue-950 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-700 hover:text-blue-950 hover:bg-slate-50'
                       }`}
                   >
                     <UserPlus className="w-4 h-4 text-sky-400" />
@@ -502,8 +601,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                       setStepError(null);
                     }}
                     className={`flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border text-xs font-bold transition cursor-pointer ${noveltyType === 'update'
-                        ? 'bg-blue-600/20 border-blue-500 text-sky-300 shadow-md shadow-blue-500/10'
-                        : 'bg-[#101726] border-[#1a253a] text-slate-400 hover:text-white hover:bg-[#141f33]'
+                        ? 'bg-blue-50 border-blue-200 text-blue-950 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-700 hover:text-blue-950 hover:bg-slate-50'
                       }`}
                   >
                     <FileEdit className="w-4 h-4 text-sky-400" />
@@ -517,8 +616,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                       setStepError(null);
                     }}
                     className={`flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border text-xs font-bold transition cursor-pointer ${noveltyType === 'retire'
-                        ? 'bg-rose-600/20 border-rose-500 text-rose-300 shadow-md shadow-rose-500/10'
-                        : 'bg-[#101726] border-[#1a253a] text-slate-400 hover:text-white hover:bg-[#141f33]'
+                        ? 'bg-rose-50 border-rose-200 text-rose-800 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-700 hover:text-blue-950 hover:bg-slate-50'
                       }`}
                   >
                     <UserMinus className="w-4 h-4 text-rose-400" />
@@ -542,11 +641,11 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                 <div className="space-y-5">
                   {/* BARRA DE PROGRESO DE SECCIONES (STEPPER) */}
                   <div className="bg-[#101626] border border-[#1b253b] rounded-2xl p-3">
-                    <div className="grid grid-cols-5 gap-1.5 text-center">
+                    <div className={`${visibleSteps.length === 5 ? 'grid-cols-5' : 'grid-cols-4'} grid gap-1.5 text-center`}>
                       {[
                         { num: 1, title: 'Personales', icon: User },
                         { num: 2, title: 'Laborales', icon: Briefcase },
-                        { num: 3, title: 'Salario', icon: DollarSign },
+                        ...(canViewSalary ? [{ num: 3, title: 'Salario', icon: DollarSign }] : []),
                         { num: 4, title: 'Foto & CV', icon: Camera },
                         { num: 5, title: 'Confirmar', icon: Check },
                       ].map((s) => {
@@ -756,13 +855,13 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                           <select
                             value={educationLevel}
                             onChange={(e) => setEducationLevel(e.target.value as EducationLevel)}
-                            className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 transition"
+                            className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10 transition"
                           >
-                            <option value="Profesional">Profesional</option>
-                            <option value="Especialista">Especialista</option>
-                            <option value="Magíster">Magíster</option>
-                            <option value="Tecnólogo">Tecnólogo</option>
-                            <option value="Técnico">Técnico</option>
+                            <option className="bg-white text-slate-900" value="Profesional">Profesional</option>
+                            <option className="bg-white text-slate-900" value="Especialista">Especialista</option>
+                            <option className="bg-white text-slate-900" value="Magíster">Magíster</option>
+                            <option className="bg-white text-slate-900" value="Tecnólogo">Tecnólogo</option>
+                            <option className="bg-white text-slate-900" value="Técnico">Técnico</option>
                           </select>
                         </div>
 
@@ -821,7 +920,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                   )}
 
                   {/* PASO 3: ESTRUCTURA SALARIAL */}
-                  {currentStep === 3 && (
+                  {currentStep === 3 && canViewSalary && (
                     <div className="space-y-4 animate-in fade-in duration-200">
                       <div className="border-b border-[#182338] pb-2">
                         <h4 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1234,9 +1333,9 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                             <div>
                               <span>C.C.: <strong className="text-slate-200">{documentNumber}</strong></span>
                             </div>
-                            <div>
+                            {canViewSalary && <div>
                               <span>Salario Total: <strong className="text-emerald-400">{formatCOP(totalSalary)}</strong></span>
-                            </div>
+                            </div>}
                             <div>
                               <span>Correo: <strong className="text-slate-200 truncate block">{corporateEmail}</strong></span>
                             </div>
@@ -1323,10 +1422,10 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                       <select
                         value={selectedAuditorId}
                         onChange={(e) => handleAuditorChange(e.target.value)}
-                        className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 transition"
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10 transition"
                       >
                         {companyAuditors.map((aud) => (
-                          <option key={aud.id} value={aud.id}>
+                          <option className="bg-white text-slate-900" key={aud.id} value={aud.id}>
                             {aud.fullName} — {aud.jobTitle} (C.C. {aud.documentNumber})
                           </option>
                         ))}
@@ -1338,91 +1437,112 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                        Cargo
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={jobTitle}
-                        onChange={(e) => setJobTitle(e.target.value)}
-                        className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 transition"
-                      />
+                  <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-center justify-between gap-3 mb-3">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Datos a actualizar</p>
+                        <h4 className="text-sm font-bold text-blue-950">{modificationSections[modificationSection]}</h4>
+                      </div>
+                      <span className="text-xs font-semibold text-slate-500">{modificationSection + 1} / {modificationSections.length}</span>
                     </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                        Nivel Académico
-                      </label>
-                      <select
-                        value={educationLevel}
-                        onChange={(e) => setEducationLevel(e.target.value as EducationLevel)}
-                        className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 transition"
-                      >
-                        <option value="Profesional">Profesional</option>
-                        <option value="Especialista">Especialista</option>
-                        <option value="Magíster">Magíster</option>
-                        <option value="Tecnólogo">Tecnólogo</option>
-                        <option value="Técnico">Técnico</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                        Salario Básico Mensual ($ COP)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="50000"
-                        value={baseSalary}
-                        onChange={(e) => setBaseSalary(Number(e.target.value))}
-                        className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 transition"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                        Bonificación ($ COP)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="50000"
-                        value={bonus}
-                        onChange={(e) => setBonus(Number(e.target.value))}
-                        className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 transition"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                        Posgrado / Especialización Adicional
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Ej. Especialización en Control de Gestión"
-                        value={additionalEducation}
-                        onChange={(e) => setAdditionalEducation(e.target.value)}
-                        className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 transition"
-                      />
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="tablist" aria-label="Conjuntos de datos modificables">
+                      {modificationSections.map((section, index) => (
+                        <button
+                          key={section}
+                          type="button"
+                          role="tab"
+                          aria-selected={modificationSection === index}
+                          onClick={() => { setModificationSection(index); setStepError(null); }}
+                          className={`rounded-lg px-2 py-2 text-[10px] sm:text-xs font-semibold transition ${modificationSection === index ? 'bg-blue-900 text-white shadow-sm' : 'bg-slate-50 text-slate-600 hover:bg-blue-50 hover:text-blue-900'}`}
+                        >
+                          {section}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                      Motivo y Justificación de la Modificación <span className="text-rose-400">*</span>
-                    </label>
-                    <textarea
-                      required
-                      rows={3}
-                      placeholder="Explica las razones del ajuste salarial, ascenso o actualización académica..."
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition resize-none"
-                    />
+                  {modificationSection === 0 && (
+                    <div key="modification-work-education" className="modification-panel-enter grid grid-cols-1 sm:grid-cols-2 gap-3.5 rounded-2xl border border-slate-200 bg-white p-4">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Cargo</label>
+                        <input type="text" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Nivel académico</label>
+                        <select value={educationLevel} onChange={(e) => setEducationLevel(e.target.value as EducationLevel)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10">
+                          {['Profesional', 'Especialista', 'Magíster', 'Tecnólogo', 'Técnico'].map((level) => <option className="bg-white text-slate-900" key={level} value={level}>{level}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Profesión</label>
+                        <input type="text" value={profession} onChange={(e) => setProfession(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Títulos, tecnólogos y certificaciones</label>
+                        <textarea rows={2} value={additionalEducation} onChange={(e) => setAdditionalEducation(e.target.value)} placeholder="Agrega títulos, estudios tecnológicos o certificaciones" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10 resize-y" />
+                      </div>
+                    </div>
+                  )}
+
+                  {modificationSection === 1 && (
+                    <div key="modification-contact" className="modification-panel-enter grid grid-cols-1 sm:grid-cols-2 gap-3.5 rounded-2xl border border-slate-200 bg-white p-4">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Correo corporativo</label>
+                        <input type="email" value={corporateEmail} onChange={(e) => setCorporateEmail(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Correo personal</label>
+                        <input type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Celular corporativo</label>
+                        <input type="tel" value={corporatePhone} onChange={(e) => setCorporatePhone(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Celular personal</label>
+                        <input type="tel" value={personalPhone} onChange={(e) => setPersonalPhone(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                      </div>
+                    </div>
+                  )}
+
+                  {modificationSection === 2 && (
+                    <div key="modification-compensation" className="modification-panel-enter rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                      {!canViewSalary && <p className="rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">Por privacidad, el salario actual no se muestra. Completa únicamente los valores que deseas cambiar; los campos vacíos se conservarán.</p>}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Salario básico mensual ($ COP)
+                          <input type="number" min="0" step="50000" value={canViewSalary ? baseSalary : salaryChanges.baseSalary ?? ''} onChange={(e) => canViewSalary ? setBaseSalary(Number(e.target.value)) : setSalaryChanges((current) => ({ ...current, baseSalary: e.target.value === '' ? undefined : Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal normal-case text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Auxilio de transporte ($ COP)
+                          <input type="number" min="0" step="10000" value={canViewSalary ? transportationAllowance : salaryChanges.transportationAllowance ?? ''} onChange={(e) => canViewSalary ? setTransportationAllowance(Number(e.target.value)) : setSalaryChanges((current) => ({ ...current, transportationAllowance: e.target.value === '' ? undefined : Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal normal-case text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Auxilio de vivienda ($ COP)
+                          <input type="number" min="0" step="10000" value={canViewSalary ? housingAllowance : salaryChanges.housingAllowance ?? ''} onChange={(e) => canViewSalary ? setHousingAllowance(Number(e.target.value)) : setSalaryChanges((current) => ({ ...current, housingAllowance: e.target.value === '' ? undefined : Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal normal-case text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Bonificación ($ COP)
+                          <input type="number" min="0" step="10000" value={canViewSalary ? bonus : salaryChanges.bonus ?? ''} onChange={(e) => canViewSalary ? setBonus(Number(e.target.value)) : setSalaryChanges((current) => ({ ...current, bonus: e.target.value === '' ? undefined : Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal normal-case text-slate-900 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider sm:col-span-2">Escala salarial
+                          <input type="text" value={canViewSalary ? salaryScale : salaryChanges.salaryScale ?? ''} onChange={(e) => canViewSalary ? setSalaryScale(e.target.value) : setSalaryChanges((current) => ({ ...current, salaryScale: e.target.value || undefined }))} placeholder="Ej. Nivel Operativo" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal normal-case text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10" />
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {modificationSection === 3 && (
+                    <div key="modification-reason" className="modification-panel-enter rounded-2xl border border-slate-200 bg-white p-4">
+                      <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Motivo y justificación de la modificación <span className="text-rose-700">*</span></label>
+                      <textarea required rows={4} placeholder="Indica el motivo de los cambios realizados..." value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-900/10 resize-y" />
+                      <p className="mt-2 text-xs text-slate-500">El historial guardará únicamente los campos cuyo valor hayas modificado.</p>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button type="button" disabled={modificationSection === 0} onClick={() => changeModificationSection(-1)} aria-label="Conjunto anterior" title={modificationSection > 0 ? `Anterior: ${modificationSections[modificationSection - 1]}` : 'Estás en el primer conjunto'} className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-blue-900 shadow-sm transition hover:border-blue-400 hover:bg-blue-50 hover:shadow disabled:cursor-not-allowed disabled:opacity-40">
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    {modificationSection < modificationSections.length - 1 && <button type="button" onClick={() => changeModificationSection(1)} aria-label="Siguiente conjunto" title={`Siguiente: ${modificationSections[modificationSection + 1]}`} className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-blue-900 text-white shadow-sm transition hover:bg-blue-800 hover:shadow-md">
+                      <ChevronRight className="h-5 w-5" />
+                    </button>}
                   </div>
 
                   <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#162136]">
@@ -1450,8 +1570,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
               {/* ========================================================= */}
               {noveltyType === 'retire' && (
                 <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 space-y-3">
-                    <label className="text-[11px] font-bold text-rose-300 uppercase tracking-wider block">
+                  <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 space-y-3">
+                    <label className="text-[11px] font-bold text-rose-800 uppercase tracking-wider block">
                       Seleccionar Colaborador a Retirar
                     </label>
 
@@ -1459,10 +1579,10 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                       <select
                         value={selectedAuditorId}
                         onChange={(e) => handleAuditorChange(e.target.value)}
-                        className="w-full bg-[#121929] border border-[#1e293b] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-rose-500 transition"
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-rose-700 focus:ring-2 focus:ring-rose-900/10 transition"
                       >
                         {companyAuditors.map((aud) => (
-                          <option key={aud.id} value={aud.id}>
+                          <option className="bg-white text-slate-900" key={aud.id} value={aud.id}>
                             {aud.fullName} — {aud.jobTitle} (C.C. {aud.documentNumber})
                           </option>
                         ))}

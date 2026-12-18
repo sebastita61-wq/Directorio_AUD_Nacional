@@ -34,17 +34,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Brand Header */}
       <div>
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[#1a2336]">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-sky-400 flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <div className="w-9 h-9 rounded-xl bg-blue-900 flex items-center justify-center shadow-md shadow-blue-950/10">
             <ShieldCheck className="w-5 h-5 text-white" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-white text-base tracking-tight">AuditNet</span>
+              <span className="font-bold text-white text-base tracking-tight">Auden</span>
               <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
                 PRO
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 tracking-wide">Directorio Nacional AUD</p>
+            <p className="text-[11px] text-slate-400 tracking-wide">Talento y Auditoría</p>
           </div>
         </div>
 
@@ -134,19 +134,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </span>
                 </button>
 
-                <button
-                  onClick={() => onSelectTab('seguridad')}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                    currentTab === 'seguridad'
-                      ? 'bg-blue-600/15 text-blue-400 border border-blue-500/30'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Lock className="w-4 h-4" />
-                    <span>Seguridad y Permisos</span>
-                  </div>
-                </button>
+                {currentRole === 'super_admin' && (
+                  <button
+                    onClick={() => onSelectTab('seguridad')}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                      currentTab === 'seguridad'
+                        ? 'bg-blue-600/15 text-blue-400 border border-blue-500/30'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Lock className="w-4 h-4" />
+                      <span>Seguridad y Permisos</span>
+                    </div>
+                  </button>
+                )}
               </nav>
             </div>
           )}
@@ -158,7 +160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[#111726] border border-[#1e293b]">
           <div className="flex items-center gap-2.5 overflow-hidden">
             {/* Avatar circular con iniciales */}
-            <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-sm">
+            <div className="w-9 h-9 rounded-full bg-blue-700 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-sm">
               {user?.fullName
                 ? user.fullName
                     .split(' ')

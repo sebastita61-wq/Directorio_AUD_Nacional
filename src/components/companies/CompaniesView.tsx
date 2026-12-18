@@ -3,6 +3,7 @@
 import React from 'react';
 import { Building2, MapPin, Users, CheckCircle2, ChevronRight } from 'lucide-react';
 import { Company } from '@/types/auditor';
+import { CuyIcon } from '@/components/companies/CuyIcon';
 
 interface CompaniesViewProps {
   companies: Company[];
@@ -59,7 +60,14 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                   </span>
                 </div>
 
-                <h3 className="font-bold text-white text-sm mt-1">{company.name}</h3>
+                <h3 className="font-bold text-white text-sm mt-1 flex items-center gap-2">
+                  {company.acronym === 'SSN' && (
+                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-200/20 bg-amber-100/10" title="Cuy, símbolo de Nariño">
+                      <CuyIcon className="h-5 w-5" />
+                    </span>
+                  )}
+                  <span>{company.name}</span>
+                </h3>
 
                 <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-2">
                   <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />

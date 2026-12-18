@@ -1,78 +1,41 @@
 'use client';
 
 import React from 'react';
-import { ShieldCheck, Lock, Key, Database, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ShieldCheck, Lock, Database } from 'lucide-react';
 import { UserRole } from '@/types/auditor';
 
 interface SecurityViewProps {
   currentRole: UserRole;
-  onRoleChange: (role: UserRole) => void;
 }
 
-export const SecurityView: React.FC<SecurityViewProps> = ({ currentRole, onRoleChange }) => {
+const ROLE_NAMES: Record<UserRole, string> = {
+  super_admin: 'Super Administrador',
+  company_director: 'Director de Zona',
+  viewer: 'Consulta',
+};
+
+export const SecurityView: React.FC<SecurityViewProps> = ({ currentRole }) => {
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-bold text-white tracking-tight">
-          Arquitectura de Seguridad, Permisos y RLS
+          Sesión y permisos
         </h2>
         <p className="text-xs text-slate-400 mt-0.5">
-          Matriz de control de acceso a nivel de fila (Row Level Security) y protección de datos conforme a la Ley 1581 de 2012
+          Los permisos se obtienen del perfil autenticado y de sus asignaciones de empresa.
         </p>
       </div>
 
-      {/* Role Simulator Banner */}
       <div className="bg-[#0f1626] border border-[#1b2538] rounded-2xl p-5">
         <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-          <Key className="w-4 h-4 text-sky-400" />
-          Probar Permisos en Tiempo Real
+          <ShieldCheck className="w-4 h-4 text-sky-400" />
+          Perfil activo
         </h3>
         <p className="text-xs text-slate-400 mb-4">
-          Selecciona un rol para comprobar cómo cambia dinámicamente el acceso a campos salariales, cédulas y capacidades de aprobación en la aplicación:
+          El rol no se puede cambiar desde esta pantalla. Un administrador debe actualizarlo en el perfil de la cuenta.
         </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            onClick={() => onRoleChange('super_admin')}
-            className={`p-4 rounded-xl border text-left transition ${
-              currentRole === 'super_admin'
-                ? 'bg-blue-600/15 border-blue-500 text-white'
-                : 'bg-[#121929] border-[#1d273a] text-slate-400 hover:text-white'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-1">
-              <span className="font-bold text-sm text-white">Super Administrador Central</span>
-              {currentRole === 'super_admin' && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500 text-white font-bold">
-                  Activo
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-300">
-              Acceso total: consulta de 20 empresas, visualización salarial completa, aprobación de novedades y exportación de reportes.
-            </p>
-          </button>
-
-          <button
-            onClick={() => onRoleChange('company_director')}
-            className={`p-4 rounded-xl border text-left transition ${
-              currentRole === 'company_director'
-                ? 'bg-blue-600/15 border-blue-500 text-white'
-                : 'bg-[#121929] border-[#1d273a] text-slate-400 hover:text-white'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-1">
-              <span className="font-bold text-sm text-white">Director de Zona (SSN Nariño)</span>
-              {currentRole === 'company_director' && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500 text-white font-bold">
-                  Activo
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-300">
-              Acceso restringido: consulta de su propia empresa, salarios bloqueados por política RLS, radicación de novedades (sin auto-aprobación).
-            </p>
-          </button>
+        <div className="inline-flex items-center gap-2 rounded-xl border border-blue-900/15 bg-blue-900/5 px-4 py-3 text-sm font-bold text-blue-950">
+          <Lock className="w-4 h-4" /> {ROLE_NAMES[currentRole]}
         </div>
       </div>
 
@@ -92,7 +55,7 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ currentRole, onRoleC
                 <th className="py-3 px-4 font-semibold">Funcionalidad / Recurso</th>
                 <th className="py-3 px-4 font-semibold text-center">Administrador Central</th>
                 <th className="py-3 px-4 font-semibold text-center">Director de Zona</th>
-                <th className="py-3 px-4 font-semibold text-center">Consulta General</th>
+                <th className="py-3 px-4 font-semibold text-center">Consulta</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#182338] text-slate-300">
@@ -100,7 +63,7 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ currentRole, onRoleC
                 <td className="py-3 px-4 font-medium text-white">Ver Directorio General (20 Empresas)</td>
                 <td className="py-3 px-4 text-center text-emerald-400 font-bold">Sí (Global)</td>
                 <td className="py-3 px-4 text-center text-slate-400">Solo su empresa</td>
-                <td className="py-3 px-4 text-center text-slate-400">Según asignación</td>
+                <td className="py-3 px-4 text-center text-slate-400">Solo empresas asignadas</td>
               </tr>
               <tr>
                 <td className="py-3 px-4 font-medium text-white">Consultar Ficha y Datos Académicos</td>
@@ -111,18 +74,18 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ currentRole, onRoleC
               <tr>
                 <td className="py-3 px-4 font-medium text-white">Acceso a Salarios y Compensación</td>
                 <td className="py-3 px-4 text-center text-emerald-400 font-bold">Sí (Autorizado)</td>
-                <td className="py-3 px-4 text-center text-rose-400 font-semibold">No (Bloqueado)</td>
-                <td className="py-3 px-4 text-center text-rose-400 font-semibold">No (Bloqueado)</td>
+                <td className="py-3 px-4 text-center text-emerald-400 font-bold">Sí (su empresa)</td>
+                <td className="py-3 px-4 text-center text-slate-400">Solo asignación autorizada</td>
               </tr>
               <tr>
                 <td className="py-3 px-4 font-medium text-white">Radicar Solicitudes de Novedad</td>
-                <td className="py-3 px-4 text-center text-emerald-400 font-bold">Sí</td>
+                <td className="py-3 px-4 text-center text-slate-400">No en interfaz actual</td>
                 <td className="py-3 px-4 text-center text-emerald-400 font-bold">Sí</td>
                 <td className="py-3 px-4 text-center text-rose-400 font-semibold">No</td>
               </tr>
               <tr>
                 <td className="py-3 px-4 font-medium text-white">Aprobar / Rechazar Novedades</td>
-                <td className="py-3 px-4 text-center text-emerald-400 font-bold">Sí (Aprobador)</td>
+                <td className="py-3 px-4 text-center text-slate-400">No hay aprobación en la interfaz</td>
                 <td className="py-3 px-4 text-center text-rose-400 font-semibold">No</td>
                 <td className="py-3 px-4 text-center text-rose-400 font-semibold">No</td>
               </tr>

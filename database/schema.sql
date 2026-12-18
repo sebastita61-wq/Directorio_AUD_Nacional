@@ -1,46 +1,47 @@
+-- Auden: esquema PostgreSQL local
 -- =============================================================================
 -- SCRIPT COMPLETO DE INICIALIZACIÓN: DIRECTORIO NACIONAL DE AUDITORES (AUD)
--- Plataforma AuditNet PRO - Base de Datos PostgreSQL en Supabase
+-- Auden - Base de Datos PostgreSQL local
 -- =============================================================================
 
 -- 0. EXTENSIONES
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
 -- 1. TABLA DE EMPRESAS O ZONAS
 CREATE TABLE IF NOT EXISTS public.companies (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL UNIQUE,
     acronym TEXT NOT NULL,
     zone TEXT NOT NULL,
     department TEXT NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT true,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 2. TABLA DE PERFILES DE USUARIO (Vinculada a auth.users de Supabase)
+-- 2. CUENTAS LOCALES Y PERFILES
 CREATE TABLE IF NOT EXISTS public.profiles (
-    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
     full_name TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('super_admin', 'management', 'company_director', 'viewer')),
+    role TEXT NOT NULL CHECK (role IN ('super_admin', 'company_director', 'viewer')),
     is_active BOOLEAN NOT NULL DEFAULT true,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 3. ASIGNACIÓN USUARIO - EMPRESA (Control granular por zona y salarios)
 CREATE TABLE IF NOT EXISTS public.user_company_access (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
     can_view_salary BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE(user_id, company_id)
 );
 
 -- 4. TABLA PRINCIPAL DE AUDITORES (Datos generales y de contacto)
 CREATE TABLE IF NOT EXISTS public.auditors (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE RESTRICT,
     identification_number TEXT NOT NULL UNIQUE,
     full_name TEXT NOT NULL,
@@ -59,13 +60,13 @@ CREATE TABLE IF NOT EXISTS public.auditors (
     photo_path TEXT,
     resume_url TEXT,
     employment_status TEXT NOT NULL DEFAULT 'active' CHECK (employment_status IN ('active', 'inactive', 'pending', 'vacation')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 5. REGISTROS SALARIALES (Separados para estricta confidencialidad)
 CREATE TABLE IF NOT EXISTS public.salary_records (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     auditor_id UUID NOT NULL REFERENCES public.auditors(id) ON DELETE CASCADE,
     effective_from DATE NOT NULL DEFAULT CURRENT_DATE,
     base_salary NUMERIC(14,2) NOT NULL DEFAULT 0,
@@ -75,12 +76,12 @@ CREATE TABLE IF NOT EXISTS public.salary_records (
     total_salary NUMERIC(14,2) GENERATED ALWAYS AS (base_salary + transportation_allowance + housing_allowance + bonus) STORED,
     salary_scale TEXT,
     created_by UUID REFERENCES public.profiles(id),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 6. SOLICITUDES DE CAMBIO Y NOVEDADES (Flujo Directores -> Historial)
 CREATE TABLE IF NOT EXISTS public.change_requests (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE RESTRICT,
     auditor_id UUID REFERENCES public.auditors(id) ON DELETE SET NULL,
     auditor_name TEXT NOT NULL,
@@ -93,13 +94,13 @@ CREATE TABLE IF NOT EXISTS public.change_requests (
     reviewed_by UUID REFERENCES public.profiles(id),
     reviewed_at TIMESTAMPTZ,
     review_comment TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 7. REGISTRO DE AUDITORÍA Y TRAZABILIDAD (Inmutable)
 CREATE TABLE IF NOT EXISTS public.audit_logs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     actor_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     action TEXT NOT NULL,
     entity_type TEXT NOT NULL,
@@ -107,7 +108,7 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
     before_data JSONB,
     after_data JSONB,
     ip_address TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- =============================================================================
@@ -120,83 +121,25 @@ CREATE INDEX IF NOT EXISTS idx_change_requests_status ON public.change_requests(
 CREATE INDEX IF NOT EXISTS idx_change_requests_company ON public.change_requests(company_id, status);
 
 -- =============================================================================
--- POLÍTICAS DE SEGURIDAD ROW LEVEL SECURITY (RLS)
--- =============================================================================
-ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.user_company_access ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.auditors ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.salary_records ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.change_requests ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
--- 1. Empresas: Lectura pública/autenticada
-DROP POLICY IF EXISTS "companies_read_policy" ON public.companies;
-CREATE POLICY "companies_read_policy" ON public.companies
-    FOR SELECT TO authenticated, anon USING (true);
-
--- 2. Auditores: Lectura
-DROP POLICY IF EXISTS "auditors_select_policy" ON public.auditors;
-CREATE POLICY "auditors_select_policy" ON public.auditors
-    FOR SELECT TO authenticated, anon USING (true);
-
-DROP POLICY IF EXISTS "auditors_insert_policy" ON public.auditors;
-CREATE POLICY "auditors_insert_policy" ON public.auditors
-    FOR INSERT TO authenticated, anon WITH CHECK (true);
-
-DROP POLICY IF EXISTS "auditors_update_policy" ON public.auditors;
-CREATE POLICY "auditors_update_policy" ON public.auditors
-    FOR UPDATE TO authenticated, anon USING (true);
-
--- 3. Salarios: Lectura
-DROP POLICY IF EXISTS "salary_select_policy" ON public.salary_records;
-CREATE POLICY "salary_select_policy" ON public.salary_records
-    FOR SELECT TO authenticated, anon USING (true);
-
-DROP POLICY IF EXISTS "salary_insert_policy" ON public.salary_records;
-CREATE POLICY "salary_insert_policy" ON public.salary_records
-    FOR INSERT TO authenticated, anon WITH CHECK (true);
-
--- 4. Solicitudes de Novedades: Lectura e Inserción
-DROP POLICY IF EXISTS "requests_select_policy" ON public.change_requests;
-CREATE POLICY "requests_select_policy" ON public.change_requests
-    FOR SELECT TO authenticated, anon USING (true);
-
-DROP POLICY IF EXISTS "requests_insert_policy" ON public.change_requests;
-CREATE POLICY "requests_insert_policy" ON public.change_requests
-    FOR INSERT TO authenticated, anon WITH CHECK (true);
+CREATE TABLE IF NOT EXISTS public.sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE public.sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON public.sessions(expires_at);
 
 -- =============================================================================
--- STORAGE BUCKETS (FOTOGRAFÍAS Y HOJAS DE VIDA)
--- =============================================================================
-INSERT INTO storage.buckets (id, name, public) 
-VALUES ('auditor-photos', 'auditor-photos', true),
-       ('auditor-cvs', 'auditor-cvs', true)
-ON CONFLICT (id) DO NOTHING;
-
-DROP POLICY IF EXISTS "Public photos access" ON storage.objects;
-CREATE POLICY "Public photos access" ON storage.objects
-    FOR SELECT TO public, anon, authenticated USING (bucket_id = 'auditor-photos');
-
-DROP POLICY IF EXISTS "Authenticated users upload photos" ON storage.objects;
-CREATE POLICY "Authenticated users upload photos" ON storage.objects
-    FOR INSERT TO public, anon, authenticated WITH CHECK (bucket_id = 'auditor-photos');
-
-DROP POLICY IF EXISTS "Public cvs access" ON storage.objects;
-CREATE POLICY "Public cvs access" ON storage.objects
-    FOR SELECT TO public, anon, authenticated USING (bucket_id = 'auditor-cvs');
-
-DROP POLICY IF EXISTS "Authenticated users upload cvs" ON storage.objects;
-CREATE POLICY "Authenticated users upload cvs" ON storage.objects
-    FOR INSERT TO public, anon, authenticated WITH CHECK (bucket_id = 'auditor-cvs');
-
--- =============================================================================
--- SEED DE DATOS: 20 EMPRESAS Y 10 AUDITORES OPERATIVOS
+-- SEED OFICIAL: 20 EMPRESAS / ZONAS Y 10 AUDITORES BASE DE NARIÑO
 -- =============================================================================
 
 -- 1. INSERTAR LAS 20 EMPRESAS DE LA RED NACIONAL AUD
-INSERT INTO public.companies (id, name, acronym, zone, department, is_active) VALUES
-('a0000000-0000-0000-0000-000000000001', 'Superservicios de Nariño (Empresa 1)', 'SSN', 'Zona 1', 'Nariño', true),
+INSERT INTO companies (id, name, acronym, zone, department, is_active) VALUES
+('a0000000-0000-0000-0000-000000000001', 'Superservicios de Nariño', 'SSN', 'Zona 1', 'Nariño', true),
 ('a0000000-0000-0000-0000-000000000002', 'Empresa 2', 'EMP-02', 'Zona 2', 'Zona Regional 2', true),
 ('a0000000-0000-0000-0000-000000000003', 'Empresa 3', 'EMP-03', 'Zona 3', 'Zona Regional 3', true),
 ('a0000000-0000-0000-0000-000000000004', 'Empresa 4', 'EMP-04', 'Zona 4', 'Zona Regional 4', true),
@@ -216,10 +159,15 @@ INSERT INTO public.companies (id, name, acronym, zone, department, is_active) VA
 ('a0000000-0000-0000-0000-000000000018', 'Empresa 18', 'EMP-18', 'Zona 18', 'Zona Regional 18', true),
 ('a0000000-0000-0000-0000-000000000019', 'Empresa 19', 'EMP-19', 'Zona 19', 'Zona Regional 19', true),
 ('a0000000-0000-0000-0000-000000000020', 'Empresa 20', 'EMP-20', 'Zona 20', 'Zona Regional 20', true)
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+  name=EXCLUDED.name,
+  acronym=EXCLUDED.acronym,
+  zone=EXCLUDED.zone,
+  department=EXCLUDED.department,
+  is_active=EXCLUDED.is_active;
 
 -- 2. INSERTAR AUDITORES OPERATIVOS (SUPERSERVICIOS DE NARIÑO)
-INSERT INTO public.auditors (id, company_id, identification_number, full_name, job_title, corporate_email, personal_email, corporate_phone, personal_phone, profession, additional_education, education_level, birth_date, hire_date, vacation_date, gender, photo_path, employment_status) VALUES
+INSERT INTO auditors (id, company_id, identification_number, full_name, job_title, corporate_email, personal_email, corporate_phone, personal_phone, profession, additional_education, education_level, birth_date, hire_date, vacation_date, gender, photo_path, employment_status) VALUES
 ('b0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', '1193405895', 'Javier Andres Narvaez Pinza', 'Analista', 'javier.narvaez@supergirosnarino.co', NULL, NULL, '3228651165', 'Contador público en proceso', NULL, 'Profesional', '2000-08-28', '2020-02-08', '2026-02-13', 'M', '/photos/auditor-1.jpg', 'active'),
 ('b0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '13062539', 'Jose Maria Jesus Pantoja', 'Gerente', 'José.pantoja@supergirosnarino.co', 'jpantoja0539@hotmail.com', '3117623561', NULL, 'Administrador financiero', 'Especialización Gerencia de Mercadeo', 'Especialista', '1964-07-22', '2004-01-01', '2025-11-10', 'M', '/photos/auditor-2.jpg', 'active'),
 ('b0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', '1080041813', 'Sebastian David Jojoa Ortega', 'Analista', 'sebastian.jojoa@supergirosnarino.co', NULL, NULL, '3182554298', 'Ingeniero Mecatronico', NULL, 'Profesional', '2004-08-14', '2026-06-15', '2027-06-15', 'M', '/photos/auditor-3.jpg', 'active'),
@@ -230,10 +178,10 @@ INSERT INTO public.auditors (id, company_id, identification_number, full_name, j
 ('b0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000001', '1006996794', 'Luis Fernando Trujillo Diaz', 'Analista', 'analista.auditoria@supergirosnarino.co', NULL, NULL, '3209032136', 'Contador público en proceso', NULL, 'Profesional', '2000-02-21', '2021-11-16', '2025-12-01', 'M', '/photos/auditor-8.jpg', 'active'),
 ('b0000000-0000-0000-0000-000000000009', 'a0000000-0000-0000-0000-000000000001', '1010146640', 'Adriana Katherine Narvaez Castro', 'Analista', 'adriana.narvaez@supergirosnarino.co', NULL, NULL, '3146089811', 'Contador público', 'Especialización Alta Gerencia proceso', 'Profesional', '1997-07-28', '2022-01-17', '2026-01-10', 'F', '/photos/auditor-9.jpg', 'active'),
 ('b0000000-0000-0000-0000-000000000010', 'a0000000-0000-0000-0000-000000000001', '1087418219', 'Alejandra Ascuntar Guerron', 'Analista', 'Alejandra.ascuntar@supergirosnarino.co', NULL, NULL, '3182761701', 'Contador público', 'Especialización en Tributaria', 'Especialista', '1997-07-30', '2016-09-13', '2025-11-04', 'F', '/photos/auditor-10.jpg', 'active')
-ON CONFLICT (identification_number) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;
 
 -- 3. INSERTAR REGISTROS SALARIALES HISTÓRICOS
-INSERT INTO public.salary_records (id, auditor_id, effective_from, base_salary, transportation_allowance, housing_allowance, bonus, salary_scale) VALUES
+INSERT INTO salary_records (id, auditor_id, effective_from, base_salary, transportation_allowance, housing_allowance, bonus, salary_scale) VALUES
 ('c0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', '2020-02-08', 2671600.0, 0.0, 0.0, 0.0, NULL),
 ('c0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000002', '2004-01-01', 22761765.0, 0.0, 0.0, 0.0, 'A'),
 ('c0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000003', '2026-06-15', 2671600.0, 0.0, 0.0, 0.0, NULL),
@@ -245,4 +193,3 @@ INSERT INTO public.salary_records (id, auditor_id, effective_from, base_salary, 
 ('c0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000009', '2022-01-17', 2671600.0, 0.0, 0.0, 0.0, NULL),
 ('c0000000-0000-0000-0000-000000000010', 'b0000000-0000-0000-0000-000000000010', '2016-09-13', 2671600.0, 0.0, 0.0, 0.0, NULL)
 ON CONFLICT (id) DO NOTHING;
-

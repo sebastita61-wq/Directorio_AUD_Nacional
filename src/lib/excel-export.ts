@@ -82,7 +82,7 @@ export function exportAuditorsToExcel(
   // Generar nombre de archivo limpio con fecha
   const dateStr = new Date().toISOString().split('T')[0];
   const safeCompanyName = companyName.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20);
-  const fileName = `Directorio_Auditores_${safeCompanyName}_${dateStr}.xlsx`;
+  const fileName = `Auden_Directorio_Auditores_${safeCompanyName}_${dateStr}.xlsx`;
 
   // Descargar archivo en el navegador
   XLSX.writeFile(workbook, fileName);

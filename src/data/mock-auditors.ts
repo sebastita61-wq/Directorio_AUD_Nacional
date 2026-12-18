@@ -3,7 +3,7 @@ import { Auditor, Company, ChangeRequest } from '@/types/auditor';
 export const initialCompanies: Company[] = [
   {
     "id": "comp-01",
-    "name": "Superservicios de Nariño (Empresa 1)",
+    "name": "Superservicios de Nariño",
     "acronym": "SSN",
     "zone": "Zona 1",
     "department": "Nariño",
@@ -187,7 +187,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-001",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1193405895",
     "fullName": "Javier Andres Narvaez Pinza",
@@ -217,7 +217,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-002",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "13062539",
     "fullName": "Jose Maria Jesus Pantoja",
@@ -247,7 +247,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-003",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1080041813",
     "fullName": "Sebastian David Jojoa Ortega",
@@ -277,7 +277,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-004",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1081593661",
     "fullName": "Cielo Janeth Moncayo Alvarado",
@@ -307,7 +307,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-005",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "98431888",
     "fullName": "Jaime Javier Predes Landazuri",
@@ -337,7 +337,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-006",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1004625537",
     "fullName": "Camilo Jonthan Pantoja",
@@ -367,7 +367,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-007",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1085310471",
     "fullName": "Angie Lucely Arcos Realpe",
@@ -397,7 +397,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-008",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1006996794",
     "fullName": "Luis Fernando Trujillo Diaz",
@@ -427,7 +427,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-009",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1010146640",
     "fullName": "Adriana Katherine Narvaez Castro",
@@ -457,7 +457,7 @@ export const initialAuditors: Auditor[] = [
   {
     "id": "aud-010",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "companyAcronym": "SSN",
     "documentNumber": "1087418219",
     "fullName": "Alejandra Ascuntar Guerron",
@@ -487,11 +487,11 @@ export const initialAuditors: Auditor[] = [
 ];
 
 export const initialRequests: ChangeRequest[] = [
-  // Empresa 1 (Superservicios de Nariño - SSN)
+  // Superservicios de Nariño (SSN)
   {
     "id": "req-002",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "auditorId": "aud-009",
     "auditorName": "Adriana Katherine Narvaez Castro",
     "auditorPhotoUrl": "/photos/auditor-9.jpg",
@@ -510,7 +510,7 @@ export const initialRequests: ChangeRequest[] = [
   {
     "id": "req-001",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "auditorName": "Laura Marcela Benavides Vallejo",
     "auditorPhotoUrl": "/photos/auditor-7.jpg",
     "auditorJobTitle": "Analista Junior",
@@ -535,7 +535,7 @@ export const initialRequests: ChangeRequest[] = [
   {
     "id": "req-003",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "auditorId": "aud-006",
     "auditorName": "Camilo Jonthan Pantoja",
     "auditorPhotoUrl": "/photos/auditor-6.jpg",
@@ -554,7 +554,7 @@ export const initialRequests: ChangeRequest[] = [
   {
     "id": "req-004",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "auditorId": "aud-003",
     "auditorName": "Sebastian David Jojoa Ortega",
     "auditorPhotoUrl": "/photos/auditor-3.jpg",
@@ -572,7 +572,7 @@ export const initialRequests: ChangeRequest[] = [
   {
     "id": "req-005",
     "companyId": "comp-01",
-    "companyName": "Superservicios de Nariño (Empresa 1)",
+    "companyName": "Superservicios de Nariño",
     "auditorId": "aud-005",
     "auditorName": "Carlos Eduardo Morales Ramos",
     "auditorPhotoUrl": "/photos/auditor-5.jpg",

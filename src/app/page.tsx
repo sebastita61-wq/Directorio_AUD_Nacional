@@ -9,8 +9,7 @@ import {
   FileSpreadsheet,
   PlusCircle
 } from 'lucide-react';
-import { initialAuditors, initialCompanies, initialRequests } from '@/data/mock-auditors';
-import { Auditor, Company, ChangeRequest, UserRole, MetricSummary } from '@/types/auditor';
+import { Auditor, Company, ChangeRequest, MetricSummary } from '@/types/auditor';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { MetricCards } from '@/components/dashboard/MetricCards';
@@ -25,7 +24,7 @@ import { SecurityView } from '@/components/security/SecurityView';
 import { generateAuditorCV } from '@/lib/pdf-generator';
 import { exportAuditorsToExcel } from '@/lib/excel-export';
 import { useAuth } from '@/context/AuthContext';
-import { fetchCompaniesFromDb, fetchAuditorsFromDb, fetchNoveltiesFromDb, saveNoveltyToDb } from '@/services/auditorService';
+import { fetchDirectoryFromDb, saveNoveltyToDb } from '@/services/auditorService';
 
 export default function DashboardPage() {
   const { user, isLoading } = useAuth();
@@ -39,7 +38,8 @@ export default function DashboardPage() {
 
   // Estado general
   const [currentTab, setCurrentTab] = useState<string>('directorio');
-  const [currentRole, setCurrentRole] = useState<UserRole>('super_admin');
+  const currentRole = user?.role ?? 'viewer';
+  const isCentralRole = currentRole === 'super_admin';
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('comp-01');
   const [searchTerm, setSearchTerm] = useState<string>('');
   
@@ -48,9 +48,9 @@ export default function DashboardPage() {
   const [filterEducation, setFilterEducation] = useState<string>('all');
 
   // Datos reactivos
-  const [auditors, setAuditors] = useState<Auditor[]>(initialAuditors);
-  const [novelties, setNovelties] = useState<ChangeRequest[]>(initialRequests);
-  const [companies, setCompanies] = useState<Company[]>(initialCompanies);
+  const [auditors, setAuditors] = useState<Auditor[]>([]);
+  const [novelties, setNovelties] = useState<ChangeRequest[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
 
   // Modales
   const [selectedAuditor, setSelectedAuditor] = useState<Auditor | null>(null);
@@ -58,32 +58,27 @@ export default function DashboardPage() {
   const [auditorForRequest, setAuditorForRequest] = useState<Auditor | null>(null);
   const [selectedKpi, setSelectedKpi] = useState<KpiType>(null);
 
-  // Cargar datos en vivo desde Supabase al iniciar
+  // Cargar datos desde la API del servidor conectada a PostgreSQL local
   useEffect(() => {
+    if (isLoading || !user) return;
     async function loadFromDb() {
       try {
-        const [dbCompanies, dbAuditors, dbNovelties] = await Promise.all([
-          fetchCompaniesFromDb(),
-          fetchAuditorsFromDb(),
-          fetchNoveltiesFromDb(),
-        ]);
-        if (dbCompanies && dbCompanies.length > 0) setCompanies(dbCompanies);
-        if (dbAuditors && dbAuditors.length > 0) setAuditors(dbAuditors);
-        if (dbNovelties && dbNovelties.length > 0) setNovelties(dbNovelties);
+        const data = await fetchDirectoryFromDb();
+        setCompanies(data.companies);
+        setAuditors(data.auditors);
+        setNovelties(data.novelties);
       } catch (err) {
-        console.error('Error al sincronizar con Supabase:', err);
+        console.error('Error al cargar los datos de PostgreSQL:', err);
       }
     }
     loadFromDb();
-  }, []);
+  }, [isLoading, user]);
 
   // Sincronizar rol y empresa con el usuario autenticado
   useEffect(() => {
     if (user) {
-      setCurrentRole(user.role);
-      if (user.role === 'company_director') {
+      if (user.role === 'company_director' || user.role === 'viewer') {
         setSelectedCompanyId(user.companyId || 'comp-01');
-        // Los directores no tienen acceso a vistas de red de 20 empresas ni seguridad
         if (currentTab === 'empresas' || currentTab === 'seguridad') {
           setCurrentTab('directorio');
         }
@@ -92,11 +87,16 @@ export default function DashboardPage() {
   }, [user, currentTab]);
 
   // Registro de Novedades (Directores de Zona registran; NO requiere aprobación)
-  const handleCreateNovelty = (newNovelty: ChangeRequest) => {
-    setNovelties((prev) => [newNovelty, ...prev]);
+  const handleCreateNovelty = async (newNovelty: ChangeRequest): Promise<boolean> => {
+    const saved = await saveNoveltyToDb(newNovelty);
+    if (!saved) return false;
 
-    // Persistir en Supabase en segundo plano
-    saveNoveltyToDb(newNovelty);
+    const privateSalaryFields = new Set(['salaryScale', 'baseSalary', 'transportationAllowance', 'housingAllowance', 'bonus', 'totalSalary']);
+    const safeNovelty = user?.canViewSalary ? newNovelty : {
+      ...newNovelty,
+      proposedData: Object.fromEntries(Object.entries(newNovelty.proposedData || {}).filter(([key]) => !privateSalaryFields.has(key))),
+    } as ChangeRequest;
+    setNovelties((prev) => [safeNovelty, ...prev]);
 
     // Aplicar novedad de inmediato a la base operativa
     if (newNovelty.type === 'create') {
@@ -135,21 +135,26 @@ export default function DashboardPage() {
       };
       setAuditors((prev) => [newAuditor, ...prev]);
     } else if (newNovelty.type === 'update' && newNovelty.auditorId && newNovelty.proposedData) {
-      setAuditors((prev) =>
-        prev.map((a) => (a.id === newNovelty.auditorId ? { ...a, ...newNovelty.proposedData } : a))
-      );
+      const salaryKeys: (keyof Auditor)[] = ['baseSalary', 'transportationAllowance', 'housingAllowance', 'bonus'];
+      const salaryChanged = salaryKeys.some((key) => Object.prototype.hasOwnProperty.call(newNovelty.proposedData, key));
+      setAuditors((prev) => prev.map((a) => {
+        if (a.id !== newNovelty.auditorId) return a;
+        const updated = { ...a, ...safeNovelty.proposedData };
+        return salaryChanged && user?.canViewSalary ? { ...updated, totalSalary: updated.baseSalary + updated.transportationAllowance + updated.housingAllowance + updated.bonus } : updated;
+      }));
     } else if (newNovelty.type === 'retire' && newNovelty.auditorId) {
       setAuditors((prev) =>
         prev.map((a) => (a.id === newNovelty.auditorId ? { ...a, status: 'inactive' } : a))
       );
     }
+    return true;
   };
 
   // Filtrado de auditores según rol y zona
   const filteredAuditors = useMemo(() => {
     return auditors.filter((auditor) => {
       // Regla estricta: Directores solo ven su zona asignada
-      if (currentRole === 'company_director') {
+      if (!isCentralRole) {
         const directorCompany = user?.companyId || 'comp-01';
         if (auditor.companyId !== directorCompany) return false;
       } else {
@@ -184,17 +189,17 @@ export default function DashboardPage() {
 
       return true;
     });
-  }, [auditors, selectedCompanyId, filterRole, filterEducation, searchTerm, currentRole, user]);
+  }, [auditors, selectedCompanyId, filterRole, filterEducation, searchTerm, currentRole, user, isCentralRole]);
 
   // Novedades visibles según rol
   const visibleNovelties = useMemo(() => {
-    if (currentRole === 'company_director') {
+    if (!isCentralRole) {
       const directorCompany = user?.companyId || 'comp-01';
       return novelties.filter((n) => n.companyId === directorCompany);
     }
     // Super Admin ve todas las novedades consolidadas
     return novelties;
-  }, [novelties, currentRole, user]);
+  }, [novelties, currentRole, user, isCentralRole]);
 
   // Métricas para el resumen superior
   const metrics: MetricSummary = useMemo(() => {
@@ -227,15 +232,19 @@ export default function DashboardPage() {
   const handleExportExcel = () => {
     exportAuditorsToExcel(
       filteredAuditors,
-      true, // Acceso completo a cédulas y salarios para Super Admin y Directores
+      Boolean(user?.canViewSalary),
       companyTitle
     );
   };
 
   const isDirector = currentRole === 'company_director';
 
+  if (isLoading || !user) {
+    return <main className="min-h-screen bg-transparent flex items-center justify-center text-sm text-slate-600">Verificando sesión…</main>;
+  }
+
   return (
-    <div className="flex min-h-screen bg-[#090d16] text-slate-100 antialiased font-sans">
+    <div className="dashboard-shell flex min-h-screen text-slate-100 antialiased font-sans">
       {/* SIDEBAR DE NAVEGACIÓN */}
       <Sidebar
         currentTab={currentTab}
@@ -386,8 +395,9 @@ export default function DashboardPage() {
                     <AuditorCard
                       key={auditor.id}
                       auditor={auditor}
+                      canViewSalary={Boolean(user?.canViewSalary)}
                       onSelect={(aud) => setSelectedAuditor(aud)}
-                      onDownloadCV={(aud) => generateAuditorCV(aud, true)}
+                      onDownloadCV={(aud) => generateAuditorCV(aud, Boolean(user?.canViewSalary))}
                     />
                   ))}
                 </div>
@@ -401,6 +411,7 @@ export default function DashboardPage() {
               requests={visibleNovelties}
               currentRole={currentRole}
               currentCompanyName={companyTitle}
+              canViewSalary={Boolean(user?.canViewSalary)}
             />
           )}
 
@@ -409,12 +420,12 @@ export default function DashboardPage() {
             <AnalyticsView
               auditors={filteredAuditors}
               companies={companies}
-              currentRole={currentRole}
+              canViewSalary={Boolean(user?.canViewSalary)}
             />
           )}
 
           {/* VISTA 4: RED DE 20 EMPRESAS (SOLO SUPER ADMIN) */}
-          {currentTab === 'empresas' && currentRole === 'super_admin' && (
+          {currentTab === 'empresas' && isCentralRole && (
             <CompaniesView
               companies={companies}
               selectedCompanyId={selectedCompanyId}
@@ -425,10 +436,7 @@ export default function DashboardPage() {
 
           {/* VISTA 5: SEGURIDAD (SOLO SUPER ADMIN) */}
           {currentTab === 'seguridad' && currentRole === 'super_admin' && (
-            <SecurityView
-              currentRole={currentRole}
-              onRoleChange={setCurrentRole}
-            />
+            <SecurityView currentRole={currentRole} />
           )}
         </main>
       </div>
@@ -446,13 +454,14 @@ export default function DashboardPage() {
       <AuditorModal
         auditor={selectedAuditor}
         onClose={() => setSelectedAuditor(null)}
-        onDownloadCV={(aud) => generateAuditorCV(aud, true)}
+        onDownloadCV={(aud) => generateAuditorCV(aud, Boolean(user?.canViewSalary))}
         onRequestChange={(aud) => {
           setSelectedAuditor(null);
           setAuditorForRequest(aud);
           setIsRequestModalOpen(true);
         }}
         currentRole={currentRole}
+        canViewSalary={Boolean(user?.canViewSalary)}
       />
 
       {/* MODAL REGISTRAR NUEVA NOVEDAD (SOLO PARA DIRECTORES) */}
@@ -462,12 +471,19 @@ export default function DashboardPage() {
           setIsRequestModalOpen(false);
           setAuditorForRequest(null);
         }}
+        onBackToAuditor={() => {
+          setIsRequestModalOpen(false);
+          setSelectedAuditor(auditorForRequest);
+          setAuditorForRequest(null);
+        }}
         onSubmit={handleCreateNovelty}
         companies={companies}
         auditors={auditors}
         selectedAuditor={auditorForRequest}
         currentCompanyId={user?.companyId || 'comp-01'}
         directorName={user?.fullName || 'Jose M. Pantoja'}
+        directorId={user?.id}
+        canViewSalary={Boolean(user?.canViewSalary)}
       />
     </div>
   );

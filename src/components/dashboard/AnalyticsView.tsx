@@ -11,22 +11,20 @@ import {
   ShieldCheck,
   TrendingUp
 } from 'lucide-react';
-import { Auditor, Company, UserRole } from '@/types/auditor';
+import { Auditor, Company } from '@/types/auditor';
 import { formatCurrency } from '@/lib/utils';
 
 interface AnalyticsViewProps {
   auditors: Auditor[];
   companies: Company[];
-  currentRole: UserRole;
+  canViewSalary: boolean;
 }
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   auditors,
   companies,
-  currentRole,
+  canViewSalary,
 }) => {
-  const canViewSalary = currentRole === 'super_admin';
-
   // Metrics calculation
   const totalAuditors = auditors.length;
   const specialists = auditors.filter((a) => a.educationLevel === 'Especialista').length;

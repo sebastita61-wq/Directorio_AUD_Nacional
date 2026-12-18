@@ -28,7 +28,7 @@ export function generateAuditorCV(auditor: Auditor, canViewSalary: boolean = fal
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
   doc.setTextColor(255, 255, 255);
-  doc.text('DIRECTORIO DE AUDITORÍA Y CONTROL', 15, 16);
+  doc.text('AUDEN • TALENTO Y AUDITORÍA', 15, 16);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
@@ -181,7 +181,7 @@ export function generateAuditorCV(auditor: Auditor, canViewSalary: boolean = fal
   doc.setFontSize(7.5);
   doc.setTextColor(mutedText[0], mutedText[1], mutedText[2]);
   doc.text('Documento oficial generado para fines internos de auditoría. Prohibida su divulgación o reproducción sin autorización.', 15, 280);
-  doc.text('Plataforma Web Directorio AUD • Cumplimiento Normativo Habeas Data', 15, 284);
+  doc.text('Auden • Directorio de Talento en Auditoría', 15, 284);
   doc.text('Página 1 de 1', 195, 284, { align: 'right' });
 
   // Guardar / Descargar PDF

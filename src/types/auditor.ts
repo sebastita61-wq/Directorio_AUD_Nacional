@@ -10,7 +10,7 @@ export interface Company {
 
 export type EmploymentStatus = 'active' | 'inactive' | 'pending' | 'vacation';
 export type EducationLevel = 'Profesional' | 'Especialista' | 'Magíster' | 'Técnico' | 'Tecnólogo';
-export type UserRole = 'super_admin' | 'company_director';
+export type UserRole = 'super_admin' | 'company_director' | 'viewer';
 
 export interface Auditor {
   id: string;
@@ -58,9 +58,10 @@ export interface ChangeRequest {
   status: 'registered';
   reason: string;
   submittedBy: string;
+  submittedById?: string;
   submittedRole: string;
   submittedAt: string;
-  proposedData: Partial<Auditor>;
+  proposedData: Partial<Auditor> & { retireDate?: string };
 }
 
 export interface MetricSummary {

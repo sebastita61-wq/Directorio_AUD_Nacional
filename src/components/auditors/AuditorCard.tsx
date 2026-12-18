@@ -18,12 +18,14 @@ import { calculateTenure, formatDate, formatCurrency } from '@/lib/utils';
 
 interface AuditorCardProps {
   auditor: Auditor;
+  canViewSalary: boolean;
   onSelect: (auditor: Auditor) => void;
   onDownloadCV: (auditor: Auditor) => void;
 }
 
 export const AuditorCard: React.FC<AuditorCardProps> = ({
   auditor,
+  canViewSalary,
   onSelect,
   onDownloadCV,
 }) => {
@@ -54,7 +56,7 @@ export const AuditorCard: React.FC<AuditorCardProps> = ({
         </div>
 
         <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-400 shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
           Activo
         </span>
       </div>
@@ -120,7 +122,7 @@ export const AuditorCard: React.FC<AuditorCardProps> = ({
       </div>
 
       {/* Salario y Compensación Mensual */}
-      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#121a2d] border border-[#1e2a44] my-1">
+      {canViewSalary && <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#121a2d] border border-[#1e2a44] my-1">
         <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
           <DollarSign className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           Salario Mensual:
@@ -128,15 +130,15 @@ export const AuditorCard: React.FC<AuditorCardProps> = ({
         <span className="text-xs font-black text-emerald-400">
           {formatCurrency(auditor.totalSalary)}
         </span>
-      </div>
+      </div>}
 
       {/* Actions */}
       <div className="flex items-center gap-2 mt-4 pt-1">
         <button
           onClick={() => onSelect(auditor)}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#141d30] hover:bg-[#1a2742] text-white text-xs font-semibold border border-[#223252] hover:border-sky-500/40 transition duration-150 active:scale-95"
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-semibold border border-blue-200 hover:border-blue-300 transition duration-150 active:scale-95"
         >
-          <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
+          <ExternalLink className="w-3.5 h-3.5 text-blue-800" />
           <span>Ver Ficha</span>
         </button>
 
@@ -146,7 +148,7 @@ export const AuditorCard: React.FC<AuditorCardProps> = ({
             onDownloadCV(auditor);
           }}
           title="Descargar Hoja de Vida en PDF"
-          className="px-3 py-2 rounded-xl bg-[#141d30] hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-[#223252] hover:border-sky-500/40 transition duration-150 active:scale-95"
+          className="px-3 py-2 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-900 border border-slate-200 hover:border-blue-300 transition duration-150 active:scale-95"
         >
           <FileDown className="w-4 h-4" />
         </button>
